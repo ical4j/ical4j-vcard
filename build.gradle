@@ -129,6 +129,8 @@ jar {
     }
 }
 
+apply from: "gradle/fuzz.gradle"
+
 revapi {
     oldVersion = revApiOldVersion
 }
