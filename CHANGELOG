@@ -8,6 +8,24 @@
 
  ------------------------------------------------------------------------
 
+ VCardBuilder parses parameters according to RFC 6350 section 3.3
+ (issue #39). A quoted parameter value may now contain ':', ';' and ','
+ (e.g. LABEL="123 Main St.;Suite 4", X-P="http://x"), and an unquoted
+ value may contain '='. Previously such lines were silently corrupted:
+ the value was split at the first ':' in the line and the parameters at
+ every ';' and '='. Each parameter is also built on its own, so a
+ parameter without '=' no longer takes the value of the one before it
+ (TEL;TYPE=work;FOO:1 gave FOO=work).
+
+ Behaviour changes:
+   - an empty parameter value (LABEL=) is "" instead of null. A parameter
+     without '=' (e.g. vCard 2.1 TEL;HOME) still has a null value.
+   - under strict parsing, a quoted parameter value without its closing
+     DQUOTE is rejected with ParserException. Under relaxed parsing the
+     DQUOTE is read as an ordinary character, as before.
+
+ ------------------------------------------------------------------------
+
  VCardBuilder.build() now reports malformed content only as ParserException
  (issue #38). Previously, a value that a property or parameter rejected
  escaped as an unchecked exception (IllegalArgumentException,
