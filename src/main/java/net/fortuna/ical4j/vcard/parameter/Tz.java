@@ -58,6 +58,9 @@ public final class Tz extends Parameter {
      */
     public Tz(String value) {
         super(ParameterName.TZ.toString());
+        if (value == null) {
+            throw new IllegalArgumentException("The TZ parameter requires a value");
+        }
         this.uri = URI.create(value);
     }
 

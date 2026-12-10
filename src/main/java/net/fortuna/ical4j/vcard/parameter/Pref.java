@@ -61,7 +61,14 @@ public final class Pref extends Parameter {
      * @param value a string representation of a pref parameter value
      */
     public Pref(String value) {
-        this(value.isEmpty() ? null : Integer.valueOf(value));
+        this(parseLevel(value));
+    }
+
+    private static Integer parseLevel(String value) {
+        if (value == null) {
+            throw new IllegalArgumentException("The PREF parameter requires a value");
+        }
+        return value.isEmpty() ? null : Integer.valueOf(value);
     }
 
     /**

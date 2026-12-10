@@ -35,13 +35,11 @@ import net.fortuna.ical4j.data.ParserException;
 import net.fortuna.ical4j.data.UnfoldingReader;
 import net.fortuna.ical4j.model.*;
 import net.fortuna.ical4j.util.CompatibilityHints;
-import org.apache.commons.codec.DecoderException;
 
 import java.io.*;
 import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -134,7 +132,9 @@ public final class VCardBuilder {
     /**
      * @return a new vCard object instance
      * @throws IOException where a problem occurs reading vCard data
-     * @throws ParserException where parsing vCard data fails
+     * @throws ParserException where parsing vCard data fails, including where a property or parameter value is
+     * malformed: the exception carries the line number and, where a value was rejected, the original exception as
+     * its cause. No other exception is thrown for malformed content.
      */
     public VCard build() throws IOException, ParserException {
         final List<Entity> entities = new ArrayList<>();
@@ -188,7 +188,7 @@ public final class VCardBuilder {
             else if (!endPattern.matcher(line).matches()) {
                 Property property;
                 try {
-                    property = parseProperty(line);
+                    property = parseProperty(line, totalLineNo);
                 } catch (URISyntaxException e) {
                     throw new ParserException("Error parsing line", totalLineNo, e);
                 }
@@ -211,28 +211,38 @@ public final class VCardBuilder {
     }
 
     /**
-     * @param line
-     * @return a property instance
-     * @throws ParseException
-     * @throws URISyntaxException
-     * @throws DecoderException
+     * @param line an unfolded content line
+     * @param lineNo the line number, for error reporting
+     * @return a property instance, or null where the line is skipped (no property name, or, under relaxed parsing,
+     * no value)
+     * @throws URISyntaxException where a property value is an invalid URI
+     * @throws ParserException where the line has no value (strict parsing), a parameter has an empty name, or a
+     * property or parameter factory rejects its value
      */
-    private Property parseProperty(final String line) throws URISyntaxException {
-        var propertyBuilder = new PropertyBuilder(vCardBuilderContext.getPropertyFactorySupplier().get());
+    private Property parseProperty(final String line, final int lineNo) throws URISyntaxException, ParserException {
         var matcher = PROPERTY_NAME_PATTERN.matcher(line);
-        if (matcher.find()) {
-            propertyBuilder.name(matcher.group().toUpperCase());
-
-            matcher = PROPERTY_VALUE_PATTERN.matcher(line);
-            if (matcher.find()) {
-                propertyBuilder.value(matcher.group(0));
-
-                final var params = parseParameters(line);
-                params.get().forEach(propertyBuilder::parameter);
-            }
-            return propertyBuilder.build();
+        if (!matcher.find()) {
+            return null;
         }
-        return null;
+        final var name = matcher.group().toUpperCase();
+        matcher = PROPERTY_VALUE_PATTERN.matcher(line);
+        if (!matcher.find()) {
+            // a name and parameters but no ':' value: never build a property with a null value
+            if (relaxedParsing) {
+                return null;
+            }
+            throw new ParserException("Missing ':' in property [" + name + "]", lineNo);
+        }
+        final var value = matcher.group(0);
+        final var params = parseParameters(line, name, lineNo);
+        try {
+            var propertyBuilder = new PropertyBuilder(vCardBuilderContext.getPropertyFactorySupplier().get());
+            propertyBuilder.name(name).value(value);
+            params.forEach(propertyBuilder::parameter);
+            return propertyBuilder.build();
+        } catch (RuntimeException e) {
+            throw new ParserException("Invalid property [" + name + "]: " + e.getMessage(), lineNo, e);
+        }
     }
 
     private boolean isExtendedName(String name) {
@@ -240,10 +250,14 @@ public final class VCardBuilder {
     }
 
     /**
-     * @param line
-     * @return a list of parameters
+     * @param line an unfolded content line
+     * @param property the property name, for error reporting
+     * @param lineNo the line number, for error reporting
+     * @return the parameters of the line
+     * @throws ParserException where a parameter has an empty name, or a parameter factory rejects its value
      */
-    private ParameterList parseParameters(final String line) {
+    private List<Parameter> parseParameters(final String line, final String property, final int lineNo)
+            throws ParserException {
         final List<Parameter> parameters = new ArrayList<>();
         final var matcher = PARAMETERS_PATTERN.matcher(line);
         if (matcher.find()) {
@@ -253,13 +267,21 @@ public final class VCardBuilder {
             final var params = matcher.group().split(";");
             for (var param : params) {
                 final var vals = param.split("=");
-                parameterBuilder.name(vals[0]);
-                if (vals.length > 1) {
-                    parameterBuilder.value(vals[1]);
+                if (vals.length == 0 || vals[0].isEmpty()) {
+                    throw new ParserException("Empty parameter name in property [" + property + "]", lineNo);
                 }
-                parameters.add(parameterBuilder.build());
+                try {
+                    parameterBuilder.name(vals[0]);
+                    if (vals.length > 1) {
+                        parameterBuilder.value(vals[1]);
+                    }
+                    parameters.add(parameterBuilder.build());
+                } catch (RuntimeException e) {
+                    throw new ParserException("Invalid parameter [" + vals[0] + "] in property [" + property + "]: "
+                            + e.getMessage(), lineNo, e);
+                }
             }
         }
-        return new ParameterList(parameters);
+        return parameters;
     }
 }

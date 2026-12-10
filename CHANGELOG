@@ -8,6 +8,26 @@
 
  ------------------------------------------------------------------------
 
+ VCardBuilder.build() now reports malformed content only as ParserException
+ (issue #38). Previously, a value that a property or parameter rejected
+ escaped as an unchecked exception (IllegalArgumentException,
+ DateTimeException, NumberFormatException, NullPointerException, ...).
+ The ParserException carries the line number and the property name, and
+ keeps the original exception as its cause.
+
+ BREAKING (behaviour): callers that caught those unchecked exceptions from
+ build() must catch ParserException instead. Also:
+   - under strict parsing, a property line with parameters but no ':'
+     value (e.g. PHOTO;ENCODING=b) is rejected; under relaxed parsing it
+     is skipped. Previously it produced a property with a null value.
+   - a parameter with an empty name (e.g. NOTE;=:x) is rejected.
+   - the TYPE, LANGUAGE, SORT-AS, GEO, TZ and PREF parameter constructors
+     reject a null value with IllegalArgumentException. A bare PREF is
+     still accepted under relaxed parsing, and bare unknown parameters
+     (TEL;HOME;VOICE) still parse as before.
+
+ ------------------------------------------------------------------------
+
  Tests migrated from JUnit 4 to JUnit 5 Jupiter. The vintage engine bridge
  has been removed; all Java tests now use org.junit.jupiter.api and
  org.junit.jupiter.params exclusively.

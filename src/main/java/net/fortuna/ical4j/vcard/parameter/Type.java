@@ -76,6 +76,9 @@ public final class Type extends Parameter {
      */
     public Type(String value) {
         super(ParameterName.TYPE.toString());
+        if (value == null) {
+            throw new IllegalArgumentException("The TYPE parameter requires a value");
+        }
         this.types = value.split(",");
     }
 
