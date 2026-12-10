@@ -28,5 +28,6 @@
 
 - [x] 4.1 Run `./gradlew check`: all existing tests and the new ones pass
 - [x] 4.2 Parse every `.vcf` under `src/test/resources/samples` with both hint sets, before and after the change, and confirm no sample that parsed before now fails (any differences go in the PR description)
-- [ ] 4.3 Run `./gradlew fuzzPackage` and run `VCardBuilderParseFuzzer` for about 5 minutes with `--keep_going`. Confirm none of the #38 signatures remain, and no `WrappedRuntimeDefect` either. Record any new findings as follow-up issues instead of fixing them here
+- [x] 4.3 Run `./gradlew fuzzPackage` and run `VCardBuilderParseFuzzer` for about 5 minutes with `--keep_going`. Confirm none of the #38 signatures remain, and no `WrappedRuntimeDefect` either. Record any new findings as follow-up issues instead of fixing them here
+  - Result: about 607k execs in 5 minutes on the final code. None of the #38 signatures and no `WrappedRuntimeDefect` remain. Two findings are left, both outside `build()`: `VCard.toString()` throws on an accepted `REV` whose value has no date (NPE in `DateProperty.getValue`), and on one that is date-only (`REV:20071109`, `UnsupportedTemporalTypeException: HourOfDay`). They are left for a follow-up issue.
 - [x] 4.4 Add a CHANGELOG entry noting the behaviour change: unchecked exceptions from `build()` are now `ParserException`, and a strict-mode property line without a colon is rejected
