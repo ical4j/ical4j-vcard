@@ -5,6 +5,7 @@ groovy = "3.0.25"
 log4j = "2.25.2"
 spock = "2.4-M7-groovy-3.0"
 junit = "5.14.1"
+jazzer = "0.30.0"
 
 [libraries]
 ical4j = { module = "org.mnode.ical4j:ical4j", version.ref = "ical4j" }
@@ -21,3 +22,5 @@ spock-core = { module = "org.spockframework:spock-core", version.ref = "spock"}
 
 junit-jupiter = { group = "org.junit.jupiter", name="junit-jupiter", version.ref = "junit"}
 junit-platform = { module = "org.junit.platform:junit-platform-launcher" }
+
+jazzer-api = { group = "com.code-intelligence", name = "jazzer-api", version.ref = "jazzer"}
