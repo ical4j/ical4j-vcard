@@ -58,6 +58,9 @@ public final class Geo extends Parameter {
      */
     public Geo(String value) {
         super(ParameterName.GEO.toString());
+        if (value == null) {
+            throw new IllegalArgumentException("The GEO parameter requires a value");
+        }
         this.uri = URI.create(value);
     }
 

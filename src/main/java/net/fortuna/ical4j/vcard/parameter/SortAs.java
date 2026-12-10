@@ -58,6 +58,9 @@ public final class SortAs extends Parameter {
      */
     public SortAs(String value) {
         super(ParameterName.SORT_AS.toString());
+        if (value == null) {
+            throw new IllegalArgumentException("The SORT-AS parameter requires a value");
+        }
         this.value = value;
         segments = value.split(",", -1);
     }
