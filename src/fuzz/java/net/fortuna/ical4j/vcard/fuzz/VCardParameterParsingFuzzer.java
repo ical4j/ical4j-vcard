@@ -52,7 +52,9 @@ import java.util.List;
  * </pre>
  * and is parsed under strict hints. The generator's own intent is the reference: the parsed property has the
  * generated name and group (case-insensitively), the generated parameters in order (names case-insensitively, values
- * with the DQUOTEs removed), and the generated value. A rejected line is a finding: the line is grammar-conformant.
+ * with the DQUOTEs removed), and the generated value with surrounding whitespace removed (ical4j's
+ * {@code PropertyBuilder} trims property values, which is not a boundary defect). A rejected line is a finding: the
+ * line is grammar-conformant.
  * <p>
  * The pools keep the reference independent of value semantics:
  * <ul>
@@ -175,8 +177,8 @@ public class VCardParameterParsingFuzzer {
                         + "=[" + want.value + "]");
             }
         }
-        if (!value.equals(p.getValue())) {
-            throw new AssertionError(at + "value [" + p.getValue() + "], expected [" + value + "]");
+        if (!value.trim().equals(p.getValue())) {
+            throw new AssertionError(at + "value [" + p.getValue() + "], expected [" + value.trim() + "]");
         }
     }
 }
