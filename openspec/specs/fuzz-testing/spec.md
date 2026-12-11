@@ -124,7 +124,7 @@ A physical line within 75 characters but over 75 UTF-8 octets SHALL be reported 
 - zero to four parameters, each valued either as a SAFE-CHAR token or as a DQUOTE-wrapped QSAFE-CHAR string that can contain `:`, `;`, `,` and `=`
 - a value without CR or LF
 
-Under strict hints, the parsed property SHALL have the generated name and group, the generated parameters in order with DQUOTEs removed, and the generated value.
+Under strict hints, the parsed property SHALL have the generated name and group, the generated parameters in order with DQUOTEs removed, and the generated value with leading and trailing whitespace removed. ical4j's `PropertyBuilder` trims property values, and the harness does not report that as a mismatch.
 
 #### Scenario: Quoted parameter value containing a colon
 - **WHEN** the generated line is `NOTE;X-P="a:b":hello`
@@ -133,6 +133,10 @@ Under strict hints, the parsed property SHALL have the generated name and group,
 #### Scenario: Quoted parameter value containing a semicolon and equals sign
 - **WHEN** the generated line is `NOTE;LABEL="x;y=z":v`
 - **THEN** the parsed property has exactly one parameter, `LABEL`, with value `x;y=z`, or else the harness reports a mismatch
+
+#### Scenario: Value with surrounding whitespace
+- **WHEN** the generated line is `EMAIL: a@b.c`
+- **THEN** a parsed value of `a@b.c` is not reported as a mismatch
 
 ### Requirement: Harness cases can be reproduced
 Each harness SHALL print the case it decoded (the selector, the hints and the intermediate outputs) to standard error when the environment variable `FUZZ_MODE` is `reproduce`, and SHALL print nothing otherwise.
