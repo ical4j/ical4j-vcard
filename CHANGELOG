@@ -8,6 +8,14 @@
 
  ------------------------------------------------------------------------
 
+ An empty PREF parameter (PREF=) is read like a bare PREF again: it is
+ rejected with ParserException under strict parsing, and is Pref.PREF
+ under relaxed parsing. Since the RFC 6350 parameter parsing change
+ (issue #39) it was accepted under strict parsing and written back as a
+ bare PREF, which strict parsing then rejected.
+
+ ------------------------------------------------------------------------
+
  Under relaxed parsing, VCardBuilder accepts URI values whose delimiters
  are escaped as if they were text (issue #19), e.g.
  item3.URL:https\:// as written by some vCard 3.0 exporters. When a

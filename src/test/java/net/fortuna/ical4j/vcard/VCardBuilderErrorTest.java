@@ -36,6 +36,7 @@ import net.fortuna.ical4j.data.ParserException;
 import net.fortuna.ical4j.model.Parameter;
 import net.fortuna.ical4j.model.Property;
 import net.fortuna.ical4j.util.CompatibilityHints;
+import net.fortuna.ical4j.vcard.parameter.Pref;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +46,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.io.StringWriter;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -91,6 +93,7 @@ public class VCardBuilderErrorTest {
                 Arguments.of("NOTE;LANGUAGE:x", false, "NOTE"),
                 Arguments.of("NOTE;LANGUAGE:x", true, "NOTE"),
                 Arguments.of("EMAIL;PREF;INTERNET:a@b.c", false, "EMAIL"),
+                Arguments.of("EMAIL;PREF=;INTERNET:a@b.c", false, "EMAIL"),
                 Arguments.of("NOTE;SORT-AS:x", true, "NOTE"),
                 Arguments.of("NOTE;GEO:x", true, "NOTE"),
                 Arguments.of("NOTE;TZ:x", true, "NOTE"),
@@ -135,6 +138,21 @@ public class VCardBuilderErrorTest {
         Property email = onlyProperty(build(card("EMAIL;PREF;INTERNET:a@b.c"), true), "EMAIL");
         assertEquals("a@b.c", email.getValue());
         assertTrue(email.getParameter("PREF").isPresent());
+    }
+
+    /**
+     * An empty PREF ({@code PREF=}) is read like a bare one: {@link Pref#PREF} under relaxed parsing (rejected under
+     * strict parsing, see {@link #malformed()}), and the written card parses again.
+     */
+    @Test
+    public void testEmptyPrefUnderRelaxedParsing() throws Exception {
+        VCard card = build(card("EMAIL;PREF=;INTERNET:a@b.c"), true);
+        Property email = onlyProperty(card, "EMAIL");
+        assertSame(Pref.PREF, email.getParameter("PREF").orElseThrow());
+
+        StringWriter out = new StringWriter();
+        new VCardOutputter(false).output(card, out);
+        assertTrue(onlyProperty(build(out.toString(), true), "EMAIL").getParameter("PREF").isPresent());
     }
 
     @Test
