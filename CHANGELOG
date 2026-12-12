@@ -8,6 +8,17 @@
 
  ------------------------------------------------------------------------
 
+ Under relaxed parsing, VCardBuilder accepts URI values whose delimiters
+ are escaped as if they were text (issue #19), e.g.
+ item3.URL:https\:// as written by some vCard 3.0 exporters. When a
+ property rejects its value as an invalid URI and the value contains
+ \:, \; or \,, the property is built once more without those
+ backslashes. If that fails too, the original ParserException is thrown.
+ Strict parsing still rejects such values, and values that already parse
+ are never changed.
+
+ ------------------------------------------------------------------------
+
  VCardBuilder recognises property names according to RFC 6350 section
  3.3 (issue #46): a name may contain letters, digits and '-', with an
  optional group. Previously only letters were accepted for IANA names,
