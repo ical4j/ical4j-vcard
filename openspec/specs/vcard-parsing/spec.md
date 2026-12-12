@@ -1,9 +1,11 @@
 # vcard-parsing Specification
 
 ## Purpose
-How `VCardBuilder` splits a content line into parameters and a value, and how it reports malformed vCard content.
+How `VCardBuilder` recognises property lines, splits them into parameters and a value, and reports malformed vCard content.
 
 Content lines follow RFC 6350 §3.3:
+- A property name is an optional group followed by letters, digits and `-`. Lines that don't match are skipped.
+- A vCard 2.1 quoted-printable soft line break (a trailing `=`) joins the next line to the value.
 - A quoted parameter value keeps its `:`, `;` and `,`, and an unquoted value keeps its `=`.
 - Each parameter is built on its own.
 - An empty value (`name=`) is distinct from a missing one (`name`).
@@ -62,8 +64,12 @@ A content line whose property name is followed by parameters but no `:` SHALL NO
 - **WHEN** a vCard containing `NOTE;X-P=a` is built with relaxed parsing enabled
 - **THEN** the entity contains no NOTE property and `build()` returns normally
 
-#### Scenario: Continuation line without a name
-- **WHEN** a vCard 2.1 card contains the quoted-printable continuation line `=0D=0ADeutschland`
+#### Scenario: Continuation line after a soft line break
+- **WHEN** a vCard 2.1 card contains the quoted-printable continuation line `=0D=0ADeutschland` after a quoted-printable property line ending in `=`
+- **THEN** the line is joined to that property and `build()` returns normally, under both hint sets
+
+#### Scenario: Stray line without a name
+- **WHEN** a vCard contains the line `=0D=0ADeutschland` after a line that is not a quoted-printable soft break
 - **THEN** the line is skipped and `build()` returns normally, under both hint sets
 
 ### Requirement: A parameter with an empty name is rejected
@@ -152,4 +158,42 @@ For a line whose parameters already parsed correctly, the parsed parameters SHAL
 #### Scenario: Caret-encoded newline
 - **WHEN** a vCard containing `NOTE;X-P=a^nb:x` is built
 - **THEN** the `X-P` parameter's value contains a newline between `a` and `b`
+
+### Requirement: Property names follow RFC 6350 §3.3
+`VCardBuilder` SHALL recognise a content line as a property when it starts with an optional group of `1*(ALPHA / DIGIT / "-")` followed by `.`, then a name of `1*(ALPHA / DIGIT / "-")`, then `;` or `:`. A recognised line SHALL NOT be skipped. It SHALL be built by the factory for its name, or as an `XProperty` where there is none.
+
+#### Scenario: Hyphenated IANA name
+- **WHEN** a vCard containing `SORT-STRING:abc` is built, with either hint set
+- **THEN** the entity has a `SORT-STRING` property with value `abc`
+
+#### Scenario: Hyphenated name with a group
+- **WHEN** a vCard containing `item1.SORT-STRING:x` is built
+- **THEN** the entity has a `SORT-STRING` property in group `ITEM1`
+
+#### Scenario: Name without a factory
+- **WHEN** a vCard containing `CONTACT-URI:mailto:a@b.c` is built, with either hint set
+- **THEN** the entity has a `CONTACT-URI` property with value `mailto:a@b.c`
+
+#### Scenario: Extension names with digits
+- **WHEN** a vCard containing `X-ABC1:x`, `X-FOO-2:y` and `VND-1234-FOO:z` is built
+- **THEN** the entity has the properties `X-ABC1`, `X-FOO-2` and `VND-1234-FOO`, with values `x`, `y` and `z`
+
+#### Scenario: Name outside the grammar
+- **WHEN** a vCard containing `X-messaging/gadu-All:452342` is built, with either hint set
+- **THEN** the line is skipped and `build()` returns normally
+
+### Requirement: Quoted-printable soft line breaks are joined
+For a property line whose parameters, before the first `:`, include `ENCODING=QUOTED-PRINTABLE` or a bare `QUOTED-PRINTABLE` parameter (case-insensitive), a line ending in `=` SHALL be joined with the next line. The trailing `=` SHALL be removed. This SHALL repeat while the joined line ends in `=`. The value SHALL stay quoted-printable encoded. A `ParserException` for the joined property SHALL report the line number of its first line.
+
+#### Scenario: Soft line break in a LABEL
+- **WHEN** a vCard 2.1 card contains `LABEL;WORK;ENCODING=QUOTED-PRINTABLE:3.10=0D=0AKaiserslautern 67663=` followed by the line `=0D=0ADeutschland`
+- **THEN** the LABEL property's value is `3.10=0D=0AKaiserslautern 67663=0D=0ADeutschland`, under both hint sets
+
+#### Scenario: Bare QUOTED-PRINTABLE parameter
+- **WHEN** a vCard 2.1 card contains `NOTE;QUOTED-PRINTABLE:a=` followed by the line `b`
+- **THEN** the NOTE property's value is `ab`
+
+#### Scenario: Line ending in '=' without quoted-printable
+- **WHEN** a vCard contains `NOTE:a=` followed by `FN:y`
+- **THEN** the NOTE property's value is `a=` and the FN line is parsed as its own property
 
