@@ -8,6 +8,29 @@
 
  ------------------------------------------------------------------------
 
+ VCardBuilder recognises property names according to RFC 6350 section
+ 3.3 (issue #46): a name may contain letters, digits and '-', with an
+ optional group. Previously only letters were accepted for IANA names,
+ and only letters and '-' for X- names. Any other line was silently
+ dropped, including SORT-STRING, CONTACT-URI (RFC 8605), X-FOO-2 and
+ VND-1234-FOO. A name without a property factory is kept as an
+ XProperty.
+
+ vCard 2.1 quoted-printable soft line breaks are now joined: in a
+ property with ENCODING=QUOTED-PRINTABLE (or a bare QUOTED-PRINTABLE
+ parameter), a line ending in '=' continues on the next line.
+ Previously the next line was skipped and its text lost (e.g. the last
+ line of an Outlook 2003 LABEL). Values stay quoted-printable encoded.
+
+ Behaviour changes:
+   - lines that were dropped now produce properties. Under strict
+     parsing such a line with parameters but no ':' now raises
+     ParserException, as for any other property.
+   - names outside the grammar (e.g. KDE's X-messaging/gadu-All, or
+     names with '_') are still skipped.
+
+ ------------------------------------------------------------------------
+
  VCardBuilder parses parameters according to RFC 6350 section 3.3
  (issue #39). A quoted parameter value may now contain ':', ';' and ','
  (e.g. LABEL="123 Main St.;Suite 4", X-P="http://x"), and an unquoted

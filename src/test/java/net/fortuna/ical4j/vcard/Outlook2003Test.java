@@ -121,15 +121,15 @@ public class Outlook2003Test {
         outputter.output(card, writer);
 
 		/*
-		 * We don't support quoted printable, and we don't try to support
-		 * the crappy Outlook 2003 folding, but we would still like to
-		 * get something.
+		 * We don't decode quoted printable, but the second line of the LABEL
+		 * follows a quoted-printable soft line break (a trailing '='), so it
+		 * is joined to the value (issue #46) instead of being dropped.
 		 */
         Property labelProperty = card.getEntities().get(0).getRequiredProperty(PropertyName.LABEL);
         String labelvalue = labelProperty.getValue();
         assertEquals(
                 "3.10=0D=0ATrippstadter Str. 122=0D=0AKaiserslautern, " +
-                        "Rheinland-Pfalz 67663=",
+                        "Rheinland-Pfalz 67663=0D=0ADeutschland",
                 labelvalue
         );
 
@@ -140,7 +140,7 @@ public class Outlook2003Test {
 		 */
         assertEquals(
                 "3.10\r\nTrippstadter Str. 122\r\nKaiserslautern, " +
-                        "Rheinland-Pfalz 67663",
+                        "Rheinland-Pfalz 67663\r\nDeutschland",
                 getDecodedPropertyalue(labelProperty)
         );
 

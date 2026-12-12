@@ -58,9 +58,10 @@ import java.util.List;
  * <p>
  * The pools keep the reference independent of value semantics:
  * <ul>
- *   <li>properties: free-text ones (NOTE, TITLE, EMAIL, X-FOO), whose {@code getValue()} is the raw text when the
- *   value holds no backslash, so values are drawn without backslashes; TEL, ADR and other normalising or
- *   structured properties are left out;</li>
+ *   <li>properties: free-text ones (NOTE, TITLE, EMAIL, X-FOO, SORT-STRING, X-FOO-2), whose {@code getValue()} is
+ *   the raw text when the value holds no backslash, so values are drawn without backslashes. SORT-STRING and X-FOO-2
+ *   check the RFC 6350 name grammar (a hyphen in an IANA name, a digit in an x-name). TEL, ADR and other
+ *   normalising or structured properties are left out;</li>
  *   <li>parameters: ones taken as free text (LABEL, ALTID, X-P, X-Q); TYPE, PREF, LANGUAGE and other parameters
  *   that parse their value are left out;</li>
  *   <li>parameter values hold no {@code ^}, so RFC 6868 caret decoding does not apply.</li>
@@ -68,7 +69,7 @@ import java.util.List;
  */
 public class VCardParameterParsingFuzzer {
 
-    private static final String[] PROPERTIES = {"NOTE", "TITLE", "EMAIL", "X-FOO"};
+    private static final String[] PROPERTIES = {"NOTE", "TITLE", "EMAIL", "X-FOO", "SORT-STRING", "X-FOO-2"};
     private static final String[] PARAMETERS = {"LABEL", "ALTID", "X-P", "X-Q"};
     private static final String[] GROUPS = {"item1", "G", "a-b-2"};
     /** Characters every param-value may hold (SAFE-CHAR), plus the interesting ones for a quoted value. */

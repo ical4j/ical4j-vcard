@@ -64,16 +64,23 @@ public class PropertyNamePatternTest {
 	     *            / "VERSION" / "CLASS" / "KEY" / "FBURL" / "CALADRURI"
 	     *            / "CALURI" / iana-token / x-name
 	     *
-	     * they are case insensitive, but only contain letters
+	     * they are case insensitive, and like any iana-token may contain letters, digits and dashes
+	     * (issue #46):
+	     *
+	     * iana-token = 1*(ALPHA / DIGIT / "-")
 	     */
 	    ok("ATTACH;");
 	    ok("AtTAcH;");
-	    wrong("ATTA342CH;");
+	    ok("ATTA342CH;");
+	    ok("SORT-STRING:");
+	    ok("CONTACT-URI;");
+	    ok("VND-1234-FOO:");
 	    wrong("ATTACH_SOMETHIN;");
-	    wrong("ATTACH-Something;");  // dash is not allowed on normal properties
+	    ok("ATTACH-Something;");
+	    wrong("X-messaging/gadu-All:");
 
 	    /*
-	     * dash is only allowed on extended properties
+	     * extended properties follow the same rule
 	     * as per:
 	     *
 	     * x-name = "x-" 1*(ALPHA / DIGIT / "-")
@@ -83,6 +90,7 @@ public class PropertyNamePatternTest {
 	     */
 	    ok("X-ATTACH-Something;");
 	    ok("X-MS-CARDPICTURE;");
+	    ok("X-FOO-2;");
 	    wrong("X-ATTACH_SOMETHIN;");
 
 	    /*
@@ -95,13 +103,15 @@ public class PropertyNamePatternTest {
 	    ok("GROUP.X-MS-CARDPICTURE;");
 	    ok("GR-OUP.X-MS-CARDPICTURE;");
 	    ok("GRO-UP.ATTACH;");
-	    // dash can come up in group name, but a non-extended property still can't have a dash
-	    wrong("GRO-UP.ATT-ACH;");
-	    wrong("X-GRO-UP.ATT-ACH;");
+	    // dashes may appear in both the group and the name
+	    ok("GRO-UP.ATT-ACH;");
+	    ok("X-GRO-UP.ATT-ACH;");
+	    ok("ITEM1.SORT-STRING:");
 		wrong(".ATTACH;"); //empty group is not allowed
 	    wrong("GROUP.ATTACH_SOMETHIN;");
 	    wrong("GROUP.X-ATTACH_SOMETHIN;");
-	    wrong("GROUP.ATTACH-Something;");
+	    ok("GROUP.ATTACH-Something;");
+	    wrong("=0D=0ADeutschland");  // a quoted-printable continuation is not a property
 	}
 
 	private void ok(String string) {

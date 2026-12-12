@@ -66,13 +66,19 @@ public final class VCardBuilder {
     
     private static final Pattern RELAXED_VCARD_END = Pattern.compile("^END:VCARD\\s*$", Pattern.CASE_INSENSITIVE);
     
-//    private static final Pattern PROPERTY_NAME_PATTERN = Pattern.compile("^\\w*\\.?\\w*(?=[;:])");
     /**
-     * This is supposed to cover following cases
+     * A property name with an optional group, per RFC 6350 &sect;3.3: {@code [group "."] name}, where both group and
+     * name are {@code 1*(ALPHA / DIGIT / "-")} ({@code x-name} is a subset of {@code iana-token}), followed by
+     * {@code ;} or {@code :}. A line that doesn't match is skipped.
      */
-    static final Pattern PROPERTY_NAME_PATTERN = Pattern.compile(
-       "^(([a-zA-Z-\\d]+\\.)?[a-zA-Z]+(?=[;:]))|" +
-        "(([a-zA-Z-\\d]+\\.)?[Xx]-[a-zA-Z-]+(?=[;:]))");
+    static final Pattern PROPERTY_NAME_PATTERN = Pattern.compile("^([A-Za-z0-9-]+\\.)?[A-Za-z0-9-]+(?=[;:])");
+
+    /**
+     * A vCard 2.1 property line whose parameters (the text before the first {@code :}) declare quoted-printable
+     * encoding, either as {@code ENCODING=QUOTED-PRINTABLE} or as a bare {@code QUOTED-PRINTABLE} parameter.
+     */
+    private static final Pattern QUOTED_PRINTABLE_PROPERTY = Pattern.compile(
+            "^[^:]*;(ENCODING=)?QUOTED-PRINTABLE(?=[;:])", Pattern.CASE_INSENSITIVE);
     
     private static final int BUFFER_SIZE = 1024;
 
@@ -182,11 +188,23 @@ public final class VCardBuilder {
                 entity = new Entity();
             }
             else if (!endPattern.matcher(line).matches()) {
+                final var propertyLineNo = totalLineNo;
+                if (line.endsWith("=") && QUOTED_PRINTABLE_PROPERTY.matcher(line).find()) {
+                    // a quoted-printable soft line break: the value continues on the next line
+                    String next;
+                    while (line.endsWith("=") && (next = reader.readLine()) != null) {
+                        totalLineNo++;
+                        if (next.trim().isEmpty()) {
+                            break;
+                        }
+                        line = line.substring(0, line.length() - 1) + next;
+                    }
+                }
                 Property property;
                 try {
-                    property = parseProperty(line, totalLineNo);
+                    property = parseProperty(line, propertyLineNo);
                 } catch (URISyntaxException e) {
-                    throw new ParserException("Error parsing line", totalLineNo, e);
+                    throw new ParserException("Error parsing line", propertyLineNo, e);
                 }
                 if (property != null) {
                     entity.add(property);
