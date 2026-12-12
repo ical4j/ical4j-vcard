@@ -8,6 +8,23 @@
 
  ------------------------------------------------------------------------
 
+ PHOTO, LOGO, SOUND and KEY no longer decode URI values as base64
+ (issue #51). A value is a URI when VALUE is URI or URL (in any case);
+ otherwise it is base64 data when ENCODING is b or BASE64; otherwise it
+ is a URI if it contains a colon (the vCard 4.0 default, including data:
+ URIs), and base64 data if not. This applies in both parsing modes, so
+ PHOTO;VALUE=URL is now a URI under strict parsing too. A value that is
+ not a valid URI, or not valid base64 data, now raises ParserException
+ instead of being decoded to garbage. LOGO and SOUND with VALUE=URL are
+ no longer written back empty, and Key gains getUri().
+
+ VALUE parameter types are matched ignoring case (RFC 6350 section 3.3),
+ so VALUE=uri is Value.URI and VALUE=text is Value.TEXT on every
+ property, e.g. BDAY;VALUE=text:circa 1800 is now read as text. A
+ lowercase VALUE is written back in upper case.
+
+ ------------------------------------------------------------------------
+
  An empty PREF parameter (PREF=) is read like a bare PREF again: it is
  rejected with ParserException under strict parsing, and is Pref.PREF
  under relaxed parsing. Since the RFC 6350 parameter parsing change

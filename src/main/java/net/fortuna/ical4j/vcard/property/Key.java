@@ -32,10 +32,8 @@
 package net.fortuna.ical4j.vcard.property;
 
 import net.fortuna.ical4j.model.Content;
-import net.fortuna.ical4j.model.Parameter;
 import net.fortuna.ical4j.model.ParameterList;
 import net.fortuna.ical4j.model.Property;
-import net.fortuna.ical4j.util.Strings;
 import net.fortuna.ical4j.validate.ValidationException;
 import net.fortuna.ical4j.validate.ValidationResult;
 import net.fortuna.ical4j.vcard.*;
@@ -43,13 +41,10 @@ import net.fortuna.ical4j.vcard.parameter.Encoding;
 import net.fortuna.ical4j.vcard.parameter.Type;
 import net.fortuna.ical4j.vcard.parameter.Value;
 import net.fortuna.ical4j.vcard.validate.SecurityPropertyValidators;
-import org.apache.commons.codec.DecoderException;
-import org.apache.commons.codec.binary.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.Optional;
 
 /**
@@ -108,8 +103,7 @@ public class Key extends Property implements GroupProperty {
      *
      * @param params property parameters
      * @param value  string representation of a property value
-     * @throws DecoderException   if the specified string is not a valid key encoding
-     * @throws URISyntaxException where the specified string is not a valid URI
+     * @throws IllegalArgumentException where the value is neither a valid URI nor valid base64 data
      */
     public Key(ParameterList params, String value) {
         super(PropertyName.KEY.toString(), params);
@@ -122,14 +116,20 @@ public class Key extends Property implements GroupProperty {
      * @param group  property group
      * @param params property parameters
      * @param value  string representation of a property value
-     * @throws DecoderException   if the specified string is not a valid key encoding
-     * @throws URISyntaxException where the specified string is not a valid URI
+     * @throws IllegalArgumentException where the value is neither a valid URI nor valid base64 data
      * @deprecated use {@link GroupProperty#setGroup(Group)}
      */
     @Deprecated
     public Key(Group group, ParameterList params, String value) {
         this(params, value);
         setGroup(group);
+    }
+
+    /**
+     * @return the uri
+     */
+    public URI getUri() {
+        return uri;
     }
 
     /**
@@ -144,37 +144,15 @@ public class Key extends Property implements GroupProperty {
      */
     @Override
     public String getValue() {
-        final Optional<Parameter> valueParameter = getParameter(ParameterName.VALUE);
-        String stringValue = null;
-        
-        /*
-         * in the relaxed parsing mode we allow the vcard 2.1-style VALUE=URL parameter
-         */
-        if (valueParameter.isPresent() && "URL".equalsIgnoreCase(valueParameter.get().getValue())) {
-            stringValue = Strings.valueOf(uri);
-        } else if (binary != null) {
-            final var encoder = new Base64();
-            stringValue = new String(encoder.encode(binary));
-        }
-        return stringValue;
+        return UriOrBinary.valueOf(uri, binary);
     }
 
     @Override
     public void setValue(String value) {
-        final Optional<Parameter> valueParameter = getParameter(ParameterName.VALUE);
-
-        /*
-         * in the relaxed parsing mode we allow the vcard 2.1-style VALUE=URL parameter
-         */
-        if (valueParameter.isPresent() && "URL".equalsIgnoreCase(valueParameter.get().getValue())) {
-            try {
-                this.uri = new URI(value);
-            } catch (URISyntaxException e) {
-                throw new IllegalArgumentException(e);
-            }
+        if (UriOrBinary.isUri(this, value)) {
+            this.uri = UriOrBinary.parseUri(value);
         } else {
-            final var decoder = new Base64();
-            this.binary = decoder.decode(value.getBytes());
+            this.binary = UriOrBinary.decodeBase64(value);
         }
     }
 

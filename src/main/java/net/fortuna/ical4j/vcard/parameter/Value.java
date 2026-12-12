@@ -146,50 +146,28 @@ public final class Value extends Parameter {
         return value;
     }
 
+    private static final Value[] KNOWN = {TEXT, URI, URL, DATE, TIME, DATE_TIME, DATE_AND_OR_TIME, TIMESTAMP, BOOLEAN,
+            INTEGER, FLOAT, BINARY, LANGUAGE_TAG, DURATION, UTC_OFFSET};
+
     public static class Factory extends Content.Factory implements ParameterFactory<Value> {
         public Factory() {
             super(ParameterName.VALUE.toString());
         }
 
+        /**
+         * Returns the shared constant for a known value type, matched ignoring case as RFC 6350 section 3.3
+         * requires, so that {@code VALUE=uri} is {@link Value#URI}. Any other value is kept as written.
+         *
+         * @param value the parameter value
+         * @return the value parameter
+         */
         public Value createParameter(String value) {
-            Value parameter = null;
-
-            if (Value.TEXT.getValue().equals(value)) {
-                parameter = Value.TEXT;
-            } else if (Value.URI.getValue().equals(value)) {
-                parameter = Value.URI;
-            } else if (Value.DATE.getValue().equals(value)) {
-                parameter = Value.DATE;
-            } else if (Value.TIME.getValue().equals(value)) {
-                parameter = Value.TIME;
-            } else if (Value.DATE_TIME.getValue().equals(value)) {
-                parameter = Value.DATE_TIME;
-            } else if (Value.DATE_AND_OR_TIME.getValue().equals(value)) {
-                parameter = Value.DATE_AND_OR_TIME;
-            } else if (Value.TIMESTAMP.getValue().equals(value)) {
-                parameter = Value.TIMESTAMP;
-            } else if (Value.BOOLEAN.getValue().equals(value)) {
-                parameter = Value.BOOLEAN;
-            } else if (Value.INTEGER.getValue().equals(value)) {
-                parameter = Value.INTEGER;
-            } else if (Value.FLOAT.getValue().equals(value)) {
-                parameter = Value.FLOAT;
-            } else if (Value.BINARY.getValue().equals(value)) {
-                parameter = Value.BINARY;
-            } else if (Value.LANGUAGE_TAG.getValue().equals(value)) {
-                parameter = Value.LANGUAGE_TAG;
-            } else if (Value.DURATION.getValue().equals(value)) {
-                parameter = Value.DURATION;
+            for (Value known : KNOWN) {
+                if (known.getValue().equalsIgnoreCase(value)) {
+                    return known;
+                }
             }
-
-            // Resource 
-
-            else if (Value.UTC_OFFSET.getValue().equals(value)) {
-                parameter = Value.UTC_OFFSET;
-            } else {
-                parameter = new Value(value);
-            }
-            return parameter;
+            return new Value(value);
         }
     }
 }
