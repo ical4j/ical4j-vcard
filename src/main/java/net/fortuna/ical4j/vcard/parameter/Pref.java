@@ -106,9 +106,17 @@ public final class Pref extends Parameter {
             super(ParameterName.PREF.toString());
         }
 
+        /**
+         * @param value the parameter value: null for a bare {@code PREF}, or {@code ""} for {@code PREF=}
+         * @return a pref parameter. A bare or empty PREF is {@link Pref#PREF} under relaxed parsing, and is rejected
+         * otherwise, as it has no level and its output ({@code PREF}) would not re-parse.
+         */
         public Pref createParameter(String value) {
-            if (value == null && CompatibilityHints.isHintEnabled(CompatibilityHints.KEY_RELAXED_PARSING)) {
-                return Pref.PREF;
+            if (value == null || value.isEmpty()) {
+                if (CompatibilityHints.isHintEnabled(CompatibilityHints.KEY_RELAXED_PARSING)) {
+                    return Pref.PREF;
+                }
+                throw new IllegalArgumentException("The PREF parameter requires a value");
             }
             return new Pref(value);
         }
