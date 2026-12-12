@@ -60,6 +60,7 @@
 "SOCIALPROFILE"
 "MAILER"
 "X-"
+"X-FOO-2"
 # parameter names and values
 "LANGUAGE="
 "LABEL="
@@ -119,3 +120,5 @@
 "^'"
 "^^"
 "item1."
+# quoted-printable soft line break (vCard 2.1)
+"=\x0d\x0a"
