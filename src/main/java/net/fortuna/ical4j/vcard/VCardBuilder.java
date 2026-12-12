@@ -79,6 +79,11 @@ public final class VCardBuilder {
      */
     private static final Pattern QUOTED_PRINTABLE_PROPERTY = Pattern.compile(
             "^[^:]*;(ENCODING=)?QUOTED-PRINTABLE(?=[;:])", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A text-style escape of a URI delimiter ({@code \:}, {@code \;} or {@code \,}), which is never valid in a URI.
+     */
+    private static final Pattern ESCAPED_URI_DELIMITER = Pattern.compile("\\\\([:;,])");
     
     private static final int BUFFER_SIZE = 1024;
 
@@ -236,7 +241,10 @@ public final class VCardBuilder {
      * no value)
      * @throws URISyntaxException where a property value is an invalid URI
      * @throws ParserException where the line has no value (strict parsing), a quoted parameter value is not closed
-     * (strict parsing), a parameter has an empty name, or a property or parameter factory rejects its value
+     * (strict parsing), a parameter has an empty name, or a property or parameter factory rejects its value. Under
+     * relaxed parsing, a value rejected as an invalid URI because it contains a text-escaped {@code :}, {@code ;} or
+     * {@code ,} is first retried once without those backslashes; if the retry fails too, the original error is
+     * reported, with the retry's exception suppressed.
      */
     private Property parseProperty(final String line, final int lineNo) throws URISyntaxException, ParserException {
         final var matcher = PROPERTY_NAME_PATTERN.matcher(line);
@@ -265,13 +273,36 @@ public final class VCardBuilder {
             params.add(buildParameter(raw[0], raw[1], name, lineNo));
         }
         try {
-            var propertyBuilder = new PropertyBuilder(vCardBuilderContext.getPropertyFactorySupplier().get());
-            propertyBuilder.name(name).value(value);
-            params.forEach(propertyBuilder::parameter);
-            return propertyBuilder.build();
+            return buildProperty(name, value, params);
         } catch (RuntimeException e) {
+            if (relaxedParsing && hasCause(e, URISyntaxException.class)
+                    && ESCAPED_URI_DELIMITER.matcher(value).find()) {
+                // some vCard 3.0 exporters escape URI delimiters as if the value were text (e.g. https\://)
+                try {
+                    return buildProperty(name, ESCAPED_URI_DELIMITER.matcher(value).replaceAll("$1"), params);
+                } catch (RuntimeException retry) {
+                    e.addSuppressed(retry);
+                }
+            }
             throw new ParserException("Invalid property [" + name + "]: " + e.getMessage(), lineNo, e);
         }
+    }
+
+    private Property buildProperty(final String name, final String value, final List<Parameter> params)
+            throws URISyntaxException {
+        var propertyBuilder = new PropertyBuilder(vCardBuilderContext.getPropertyFactorySupplier().get());
+        propertyBuilder.name(name).value(value);
+        params.forEach(propertyBuilder::parameter);
+        return propertyBuilder.build();
+    }
+
+    private static boolean hasCause(Throwable e, final Class<? extends Throwable> type) {
+        for (var cause = e; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
