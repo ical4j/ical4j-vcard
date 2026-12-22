@@ -2,9 +2,11 @@
  iCal4j vCard - Changes
 ========================
 
- See the changelog report for further details:
+ Release notes are published with each GitHub release:
 
- 	http://m2.modularity.net.au/projects/ical4j-vcard/changelog.html
+ 	https://github.com/ical4j/ical4j-vcard/releases
+
+ See RELEASING.md for how they are produced.
 
  ------------------------------------------------------------------------
 
