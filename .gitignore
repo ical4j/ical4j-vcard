@@ -4,3 +4,6 @@
 build/
 target/
 out
+.claude
+.github/skills
+.github/prompts
