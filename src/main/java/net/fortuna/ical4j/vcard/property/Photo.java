@@ -34,8 +34,6 @@ package net.fortuna.ical4j.vcard.property;
 import net.fortuna.ical4j.model.Content;
 import net.fortuna.ical4j.model.ParameterList;
 import net.fortuna.ical4j.model.Property;
-import net.fortuna.ical4j.util.CompatibilityHints;
-import net.fortuna.ical4j.util.Strings;
 import net.fortuna.ical4j.validate.ValidationException;
 import net.fortuna.ical4j.validate.ValidationResult;
 import net.fortuna.ical4j.vcard.*;
@@ -43,13 +41,10 @@ import net.fortuna.ical4j.vcard.parameter.Encoding;
 import net.fortuna.ical4j.vcard.parameter.Type;
 import net.fortuna.ical4j.vcard.parameter.Value;
 import net.fortuna.ical4j.vcard.validate.IdentificationPropertyValidators;
-import org.apache.commons.codec.binary.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.Optional;
 
 /**
  * PHOTO property.
@@ -107,7 +102,7 @@ public class Photo extends Property implements GroupProperty {
      *
      * @param params property parameters
      * @param value  string representation of a property value
-     * @throws IllegalArgumentException where the specified photo data value cannot be decoded
+     * @throws IllegalArgumentException where the value is neither a valid URI nor valid base64 data
      */
     public Photo(ParameterList params, String value) {
         super(PropertyName.PHOTO.toString(), params);
@@ -145,32 +140,15 @@ public class Photo extends Property implements GroupProperty {
      */
     @Override
     public String getValue() {
-        String stringValue = null;
-        if (uri != null) {
-            stringValue = Strings.valueOf(uri);
-        } else if (binary != null) {
-            final var encoder = new Base64();
-            stringValue = new String(encoder.encode(binary));
-        }
-        return stringValue;
+        return UriOrBinary.valueOf(uri, binary);
     }
 
     @Override
     public void setValue(String value) {
-        /*
-         * in the relaxed parsing mode we allow the vcard 2.1-style VALUE=URL parameter
-         */
-        if (Optional.of(Value.URI).equals(getParameter(ParameterName.VALUE)) ||
-                CompatibilityHints.isHintEnabled(CompatibilityHints.KEY_RELAXED_PARSING) &&
-                        Optional.of(Value.URL).equals(getParameter(ParameterName.VALUE))) {
-            try {
-                this.uri = new URI(value);
-            } catch (URISyntaxException e) {
-                throw new IllegalArgumentException(e);
-            }
+        if (UriOrBinary.isUri(this, value)) {
+            this.uri = UriOrBinary.parseUri(value);
         } else {
-            final var decoder = new Base64();
-            this.binary = decoder.decode(value.getBytes());
+            this.binary = UriOrBinary.decodeBase64(value);
         }
     }
 

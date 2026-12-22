@@ -62,7 +62,14 @@ public final class Language extends Parameter {
      *              of a language.
      */
     public Language(String value) {
-        this(new Locale(value));
+        this(new Locale(requireValue(value)));
+    }
+
+    private static String requireValue(String value) {
+        if (value == null) {
+            throw new IllegalArgumentException("The LANGUAGE parameter requires a value");
+        }
+        return value;
     }
 
     /**
@@ -102,7 +109,7 @@ public final class Language extends Parameter {
         }
 
         public Language createParameter(String value) {
-            return new Language(new Locale(value));
+            return new Language(value);
         }
     }
 }

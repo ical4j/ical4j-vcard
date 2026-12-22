@@ -35,13 +35,11 @@ import net.fortuna.ical4j.data.ParserException;
 import net.fortuna.ical4j.data.UnfoldingReader;
 import net.fortuna.ical4j.model.*;
 import net.fortuna.ical4j.util.CompatibilityHints;
-import org.apache.commons.codec.DecoderException;
 
 import java.io.*;
 import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -68,18 +66,25 @@ public final class VCardBuilder {
     
     private static final Pattern RELAXED_VCARD_END = Pattern.compile("^END:VCARD\\s*$", Pattern.CASE_INSENSITIVE);
     
-//    private static final Pattern PROPERTY_NAME_PATTERN = Pattern.compile("^\\w*\\.?\\w*(?=[;:])");
     /**
-     * This is supposed to cover following cases
+     * A property name with an optional group, per RFC 6350 &sect;3.3: {@code [group "."] name}, where both group and
+     * name are {@code 1*(ALPHA / DIGIT / "-")} ({@code x-name} is a subset of {@code iana-token}), followed by
+     * {@code ;} or {@code :}. A line that doesn't match is skipped.
      */
-    static final Pattern PROPERTY_NAME_PATTERN = Pattern.compile(
-       "^(([a-zA-Z-\\d]+\\.)?[a-zA-Z]+(?=[;:]))|" +
-        "(([a-zA-Z-\\d]+\\.)?[Xx]-[a-zA-Z-]+(?=[;:]))");
+    static final Pattern PROPERTY_NAME_PATTERN = Pattern.compile("^([A-Za-z0-9-]+\\.)?[A-Za-z0-9-]+(?=[;:])");
+
+    /**
+     * A vCard 2.1 property line whose parameters (the text before the first {@code :}) declare quoted-printable
+     * encoding, either as {@code ENCODING=QUOTED-PRINTABLE} or as a bare {@code QUOTED-PRINTABLE} parameter.
+     */
+    private static final Pattern QUOTED_PRINTABLE_PROPERTY = Pattern.compile(
+            "^[^:]*;(ENCODING=)?QUOTED-PRINTABLE(?=[;:])", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A text-style escape of a URI delimiter ({@code \:}, {@code \;} or {@code \,}), which is never valid in a URI.
+     */
+    private static final Pattern ESCAPED_URI_DELIMITER = Pattern.compile("\\\\([:;,])");
     
-    private static final Pattern PROPERTY_VALUE_PATTERN = Pattern.compile("(?<=[:]).*$");
-
-    private static final Pattern PARAMETERS_PATTERN = Pattern.compile("(?<=[;])[^:]*(?=[:])");
-
     private static final int BUFFER_SIZE = 1024;
 
     private final BufferedReader reader;
@@ -134,7 +139,9 @@ public final class VCardBuilder {
     /**
      * @return a new vCard object instance
      * @throws IOException where a problem occurs reading vCard data
-     * @throws ParserException where parsing vCard data fails
+     * @throws ParserException where parsing vCard data fails, including where a property or parameter value is
+     * malformed: the exception carries the line number and, where a value was rejected, the original exception as
+     * its cause. No other exception is thrown for malformed content.
      */
     public VCard build() throws IOException, ParserException {
         final List<Entity> entities = new ArrayList<>();
@@ -186,11 +193,23 @@ public final class VCardBuilder {
                 entity = new Entity();
             }
             else if (!endPattern.matcher(line).matches()) {
+                final var propertyLineNo = totalLineNo;
+                if (line.endsWith("=") && QUOTED_PRINTABLE_PROPERTY.matcher(line).find()) {
+                    // a quoted-printable soft line break: the value continues on the next line
+                    String next;
+                    while (line.endsWith("=") && (next = reader.readLine()) != null) {
+                        totalLineNo++;
+                        if (next.trim().isEmpty()) {
+                            break;
+                        }
+                        line = line.substring(0, line.length() - 1) + next;
+                    }
+                }
                 Property property;
                 try {
-                    property = parseProperty(line);
+                    property = parseProperty(line, propertyLineNo);
                 } catch (URISyntaxException e) {
-                    throw new ParserException("Error parsing line", totalLineNo, e);
+                    throw new ParserException("Error parsing line", propertyLineNo, e);
                 }
                 if (property != null) {
                     entity.add(property);
@@ -211,55 +230,148 @@ public final class VCardBuilder {
     }
 
     /**
-     * @param line
-     * @return a property instance
-     * @throws ParseException
-     * @throws URISyntaxException
-     * @throws DecoderException
+     * Parses a content line. After the property name, the line is scanned according to RFC 6350 &sect;3.3: parameters
+     * are separated by {@code ;}, a parameter value is a comma-separated list of items that are either DQUOTE-quoted
+     * (and so may contain {@code :}, {@code ;} and {@code ,}) or unquoted, and the property value starts at the first
+     * {@code :} outside a parameter value.
+     *
+     * @param line an unfolded content line
+     * @param lineNo the line number, for error reporting
+     * @return a property instance, or null where the line is skipped (no property name, or, under relaxed parsing,
+     * no value)
+     * @throws URISyntaxException where a property value is an invalid URI
+     * @throws ParserException where the line has no value (strict parsing), a quoted parameter value is not closed
+     * (strict parsing), a parameter has an empty name, or a property or parameter factory rejects its value. Under
+     * relaxed parsing, a value rejected as an invalid URI because it contains a text-escaped {@code :}, {@code ;} or
+     * {@code ,} is first retried once without those backslashes; if the retry fails too, the original error is
+     * reported, with the retry's exception suppressed.
      */
-    private Property parseProperty(final String line) throws URISyntaxException {
-        var propertyBuilder = new PropertyBuilder(vCardBuilderContext.getPropertyFactorySupplier().get());
-        var matcher = PROPERTY_NAME_PATTERN.matcher(line);
-        if (matcher.find()) {
-            propertyBuilder.name(matcher.group().toUpperCase());
-
-            matcher = PROPERTY_VALUE_PATTERN.matcher(line);
-            if (matcher.find()) {
-                propertyBuilder.value(matcher.group(0));
-
-                final var params = parseParameters(line);
-                params.get().forEach(propertyBuilder::parameter);
-            }
-            return propertyBuilder.build();
+    private Property parseProperty(final String line, final int lineNo) throws URISyntaxException, ParserException {
+        final var matcher = PROPERTY_NAME_PATTERN.matcher(line);
+        if (!matcher.find()) {
+            return null;
         }
-        return null;
+        final var name = matcher.group().toUpperCase();
+
+        // find the boundaries first, so a line without a value is handled before any parameter is checked
+        final List<String[]> rawParams = new ArrayList<>();
+        var pos = matcher.end();
+        while (pos < line.length() && line.charAt(pos) == ';') {
+            pos = scanParameter(line, pos + 1, name, lineNo, rawParams);
+        }
+        if (pos >= line.length() || line.charAt(pos) != ':') {
+            // a name and parameters but no ':' value: never build a property with a null value
+            if (relaxedParsing) {
+                return null;
+            }
+            throw new ParserException("Missing ':' in property [" + name + "]", lineNo);
+        }
+        final var value = line.substring(pos + 1);
+
+        final List<Parameter> params = new ArrayList<>();
+        for (var raw : rawParams) {
+            params.add(buildParameter(raw[0], raw[1], name, lineNo));
+        }
+        try {
+            return buildProperty(name, value, params);
+        } catch (RuntimeException e) {
+            if (relaxedParsing && hasCause(e, URISyntaxException.class)
+                    && ESCAPED_URI_DELIMITER.matcher(value).find()) {
+                // some vCard 3.0 exporters escape URI delimiters as if the value were text (e.g. https\://)
+                try {
+                    return buildProperty(name, ESCAPED_URI_DELIMITER.matcher(value).replaceAll("$1"), params);
+                } catch (RuntimeException retry) {
+                    e.addSuppressed(retry);
+                }
+            }
+            throw new ParserException("Invalid property [" + name + "]: " + e.getMessage(), lineNo, e);
+        }
+    }
+
+    private Property buildProperty(final String name, final String value, final List<Parameter> params)
+            throws URISyntaxException {
+        var propertyBuilder = new PropertyBuilder(vCardBuilderContext.getPropertyFactorySupplier().get());
+        propertyBuilder.name(name).value(value);
+        params.forEach(propertyBuilder::parameter);
+        return propertyBuilder.build();
+    }
+
+    private static boolean hasCause(Throwable e, final Class<? extends Throwable> type) {
+        for (var cause = e; cause != null; cause = cause.getCause()) {
+            if (type.isInstance(cause)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Scans one parameter starting at {@code start} (just after its {@code ;}) and adds its name and raw value to
+     * {@code rawParams}. The raw value is kept exactly as written, DQUOTEs included, as ical4j's parameter codec
+     * removes them; it is {@code ""} after a bare {@code =} and null where there is no {@code =}.
+     *
+     * @return the position of the character that ended the parameter ({@code ;}, {@code :} or the end of the line)
+     */
+    private int scanParameter(final String line, final int start, final String property, final int lineNo,
+                              final List<String[]> rawParams) throws ParserException {
+        final var length = line.length();
+        var pos = start;
+        while (pos < length && "=;:".indexOf(line.charAt(pos)) < 0) {
+            pos++;
+        }
+        final var paramName = line.substring(start, pos);
+        String rawValue = null;
+        if (pos < length && line.charAt(pos) == '=') {
+            final var valueStart = ++pos;
+            while (true) {
+                if (pos < length && line.charAt(pos) == '"') {
+                    final var close = line.indexOf('"', pos + 1);
+                    if (close >= 0) {
+                        pos = close + 1;
+                    } else if (!relaxedParsing) {
+                        throw new ParserException("Unterminated quoted value in parameter [" + paramName
+                                + "] of property [" + property + "]", lineNo);
+                    }
+                    // relaxed: an unclosed DQUOTE is an ordinary character
+                }
+                while (pos < length && ",;:".indexOf(line.charAt(pos)) < 0) {
+                    pos++;
+                }
+                if (pos < length && line.charAt(pos) == ',') {
+                    pos++;
+                } else {
+                    break;
+                }
+            }
+            rawValue = line.substring(valueStart, pos);
+        }
+        rawParams.add(new String[] {paramName, rawValue});
+        return pos;
+    }
+
+    /**
+     * @return a parameter built from its own name and raw value only
+     * @throws ParserException where the name is empty, or a parameter factory rejects the value
+     */
+    private Parameter buildParameter(final String paramName, final String rawValue, final String property,
+                                     final int lineNo) throws ParserException {
+        if (paramName.isEmpty()) {
+            throw new ParserException("Empty parameter name in property [" + property + "]", lineNo);
+        }
+        try {
+            var parameterBuilder = new ParameterBuilder(vCardBuilderContext.getParameterFactorySupplier().get());
+            parameterBuilder.name(paramName);
+            if (rawValue != null) {
+                parameterBuilder.value(rawValue);
+            }
+            return parameterBuilder.build();
+        } catch (RuntimeException e) {
+            throw new ParserException("Invalid parameter [" + paramName + "] in property [" + property + "]: "
+                    + e.getMessage(), lineNo, e);
+        }
     }
 
     private boolean isExtendedName(String name) {
         return name.startsWith("X-");
-    }
-
-    /**
-     * @param line
-     * @return a list of parameters
-     */
-    private ParameterList parseParameters(final String line) {
-        final List<Parameter> parameters = new ArrayList<>();
-        final var matcher = PARAMETERS_PATTERN.matcher(line);
-        if (matcher.find()) {
-            var parameterBuilder = new ParameterBuilder(
-                    vCardBuilderContext.getParameterFactorySupplier().get());
-
-            final var params = matcher.group().split(";");
-            for (var param : params) {
-                final var vals = param.split("=");
-                parameterBuilder.name(vals[0]);
-                if (vals.length > 1) {
-                    parameterBuilder.value(vals[1]);
-                }
-                parameters.add(parameterBuilder.build());
-            }
-        }
-        return new ParameterList(parameters);
     }
 }

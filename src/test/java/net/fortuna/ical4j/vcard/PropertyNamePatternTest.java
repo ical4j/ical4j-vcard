@@ -31,12 +31,12 @@
  */
 package net.fortuna.ical4j.vcard;
 
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 
 /**
  * Tests certain improvements in the {@link VCardBuilder#PROPERTY_NAME_PATTERN}
- * 
+ *
  * $Id$
  *
  * Created on: 2010-04-01
@@ -48,13 +48,13 @@ public class PropertyNamePatternTest {
 
 	@Test
 	public void testPropertyNamePattern() {
-		
-	
+
+
 	    wrong(";"); // empty string is not allowed
-	   
+
 	    /*
 	     * The set of non-extended properties is predefined  as
-	     * 
+	     *
 	     * name  = "SOURCE" / "NAME" / "KIND" / "FN" / "N" / "NICKNAME"
 	     *            / "PHOTO" / "BDAY" / "DDAY" / "BIRTH" / "DEATH" / "SEX"
 	     *            / "ADR" / "LABEL" / "TEL" / "EMAIL" / "IMPP" / "LANG"
@@ -63,19 +63,26 @@ public class PropertyNamePatternTest {
 	     *            / "SORT-STRING" / "SOUND" / "UID" / "CLIENTPIDMAP" / "URL"
 	     *            / "VERSION" / "CLASS" / "KEY" / "FBURL" / "CALADRURI"
 	     *            / "CALURI" / iana-token / x-name
-	     *            
-	     * they are case insensitive, but only contain letters
+	     *
+	     * they are case insensitive, and like any iana-token may contain letters, digits and dashes
+	     * (issue #46):
+	     *
+	     * iana-token = 1*(ALPHA / DIGIT / "-")
 	     */
 	    ok("ATTACH;");
 	    ok("AtTAcH;");
-	    wrong("ATTA342CH;");
+	    ok("ATTA342CH;");
+	    ok("SORT-STRING:");
+	    ok("CONTACT-URI;");
+	    ok("VND-1234-FOO:");
 	    wrong("ATTACH_SOMETHIN;");
-	    wrong("ATTACH-Something;");  // dash is not allowed on normal properties
-	    
+	    ok("ATTACH-Something;");
+	    wrong("X-messaging/gadu-All:");
+
 	    /*
-	     * dash is only allowed on extended properties
+	     * extended properties follow the same rule
 	     * as per:
-	     * 
+	     *
 	     * x-name = "x-" 1*(ALPHA / DIGIT / "-")
          *  ; Names that begin with "x-" or "X-" are
          *  ; reserved for experimental use, not intended for released
@@ -83,32 +90,35 @@ public class PropertyNamePatternTest {
 	     */
 	    ok("X-ATTACH-Something;");
 	    ok("X-MS-CARDPICTURE;");
+	    ok("X-FOO-2;");
 	    wrong("X-ATTACH_SOMETHIN;");
-	                                  
+
 	    /*
 	     * The same rules are valid for properties inside groups though
 	     * an empty group is not allowed
-	     * 
+	     *
 	     * group = 1*(ALPHA / DIGIT / "-")
 	     */
 	    wrong("GROUP.;"); // empty name is not allowed
 	    ok("GROUP.X-MS-CARDPICTURE;");
 	    ok("GR-OUP.X-MS-CARDPICTURE;");
 	    ok("GRO-UP.ATTACH;");
-	    // dash can come up in group name, but a non-extended property still can't have a dash
-	    wrong("GRO-UP.ATT-ACH;");
-	    wrong("X-GRO-UP.ATT-ACH;"); 
+	    // dashes may appear in both the group and the name
+	    ok("GRO-UP.ATT-ACH;");
+	    ok("X-GRO-UP.ATT-ACH;");
+	    ok("ITEM1.SORT-STRING:");
 		wrong(".ATTACH;"); //empty group is not allowed
 	    wrong("GROUP.ATTACH_SOMETHIN;");
 	    wrong("GROUP.X-ATTACH_SOMETHIN;");
-	    wrong("GROUP.ATTACH-Something;");
+	    ok("GROUP.ATTACH-Something;");
+	    wrong("=0D=0ADeutschland");  // a quoted-printable continuation is not a property
 	}
 
 	private void ok(String string) {
-		Assert.assertTrue(VCardBuilder.PROPERTY_NAME_PATTERN.matcher(string).find());	
+		Assertions.assertTrue(VCardBuilder.PROPERTY_NAME_PATTERN.matcher(string).find());
 	}
-	
+
 	private void wrong(String string) {
-		Assert.assertFalse(VCardBuilder.PROPERTY_NAME_PATTERN.matcher(string).find());
+		Assertions.assertFalse(VCardBuilder.PROPERTY_NAME_PATTERN.matcher(string).find());
 	}
 }

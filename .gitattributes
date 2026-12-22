@@ -1,1 +1,4 @@
 *.vcf text eol=crlf
+
+# fuzz seeds are raw bytes (selector byte included): never normalise line endings
+src/fuzz/corpus/** binary

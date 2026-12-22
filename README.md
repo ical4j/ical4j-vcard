@@ -40,7 +40,8 @@ provides a common data format used to store information about contact informatio
  and throughout the [API documentation](https://ical4j.github.io/docs/ical4j-vcard/api).
 
  - Detailed descriptions of changes included in each release may be found
- in the [CHANGELOG](https://ical4j.github.io/docs/ical4j-vcard/release-notes).
+ in the [GitHub releases](https://github.com/ical4j/ical4j-vcard/releases).
+ See [RELEASING.md](RELEASING.md) for how releases are made.
 
 ## Reference
 

@@ -1,0 +1,136 @@
+// Jazzer fuzz harnesses (src/fuzz), built for the ical4j OSS-Fuzz project and for local runs. They are not part of
+// the published artifact: the fuzz source set only compiles against the main one, and `check` compiles it so it
+// doesn't rot. Modelled on ical4j's gradle/fuzz.gradle, whose package format this one follows exactly.
+//
+//   ./gradlew fuzzPackage    writes build/fuzz: lib/ (the runtime classpath, as jars), and for each harness
+//                            <Name>.dict, <Name>.options and <Name>_seed_corpus.zip, plus fuzzers.tsv
+//                            (harness class and JVM options), which the OSS-Fuzz build.sh turns into launchers.
+//
+// See src/fuzz/README.md.
+
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+sourceSets {
+    fuzz {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+configurations {
+    fuzzImplementation.extendsFrom implementation
+    fuzzRuntimeOnly.extendsFrom runtimeOnly
+}
+
+dependencies {
+    // provided by the Jazzer agent at run time (OSS-Fuzz's jazzer_agent_deploy.jar, or the standalone jazzer jar)
+    fuzzCompileOnly libs.jazzer.api
+}
+
+check.dependsOn 'fuzzClasses'
+
+tasks.register('fuzzJar', Jar) {
+    description = 'Assembles the fuzz harness classes.'
+    group = 'fuzzing'
+    archiveFileName = 'ical4j-vcard-fuzz.jar'
+    from sourceSets.fuzz.output
+}
+
+// Common JVM options of every harness: no TZURL updates (no network), and full stack traces, so that the same
+// defect is reported with the same signature.
+def fuzzJvmArgs = ['-XX:-OmitStackTraceInFastThrow',
+                   '-Dnet.fortuna.ical4j.timezone.update.enabled=false',
+                   '-Dslf4j.internal.verbosity=ERROR']
+
+// The sample files that seed the harnesses taking a whole vCard, in src/test/resources.
+def samples = ['samples/valid/*.vcf', 'samples/invalid/*.vcf']
+
+// name: the harness class (its simple name starts with VCard, so that it cannot collide with an ical4j harness in
+// the shared OSS-Fuzz project); dicts: concatenated into <name>.dict; maxLen: libFuzzer -max_len; heap: -Xmx;
+// prefixes: the selector bytes each seed is written with (hex; '' for none); seeds: globs under src/test/resources;
+// jvm: extra JVM options.
+def fuzzers = [
+        [name: 'VCardBuilderParseFuzzer', dicts: ['vcf'], maxLen: 32768, heap: '512m', prefixes: ['00', '01'],
+         seeds: samples],
+        [name: 'VCardOutputRoundTripFuzzer', dicts: ['vcf'], maxLen: 32768, heap: '1g', prefixes: ['00', '01'],
+         seeds: samples],
+        [name: 'VCardParameterParsingFuzzer', dicts: ['VCardParameterParsingFuzzer-extra'], maxLen: 4096,
+         heap: '512m'],
+]
+
+tasks.register('fuzzPackage') {
+    description = 'Packages the fuzz harnesses, dictionaries and seed corpora into build/fuzz (for OSS-Fuzz).'
+    group = 'fuzzing'
+    dependsOn 'jar', 'fuzzJar'
+
+    def outDir = layout.buildDirectory.dir('fuzz')
+    def dictDir = file('src/fuzz/dictionaries')
+    def corpusDir = file('src/fuzz/corpus')
+    def resourceDirs = [file('src/test/resources')]
+    def runtime = configurations.fuzzRuntimeClasspath
+    def mainJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def harnessJar = tasks.named('fuzzJar', Jar).flatMap { it.archiveFile }
+    def maxSeed = 32768
+
+    inputs.files(runtime, mainJar, harnessJar)
+    inputs.dir(dictDir)
+    inputs.dir(corpusDir)
+    outputs.dir(outDir)
+
+    doLast {
+        def out = outDir.get().asFile
+        project.delete(out)
+        def lib = new File(out, 'lib')
+        lib.mkdirs()
+        project.copy {
+            from runtime.filter { it.name.endsWith('.jar') }, mainJar, harnessJar
+            into lib
+        }
+
+        def tsv = new StringBuilder()
+        fuzzers.each { f ->
+            def name = f.name as String
+            def dicts = (f.dicts ?: [name]) as List<String>
+            new File(out, "${name}.dict").text = dicts.collect { new File(dictDir, "${it}.dict").text }.join('\n')
+            new File(out, "${name}.options").text = "[libfuzzer]\nmax_len = ${f.maxLen}\n"
+
+            def seeds = []
+            (f.seeds ?: []).each { String glob ->
+                resourceDirs.each { dir ->
+                    seeds.addAll(project.fileTree(dir) { include glob }.files.findAll { it.length() <= maxSeed })
+                }
+            }
+            def own = new File(corpusDir, name)
+            def prefixes = (f.prefixes ?: ['']) as List<String>
+            def entries = 0
+            new ZipOutputStream(new File(out, "${name}_seed_corpus.zip").newOutputStream()).withCloseable { zip ->
+                seeds.sort().eachWithIndex { File seed, int i ->
+                    prefixes.each { String p ->
+                        zip.putNextEntry(new ZipEntry("seed-${i}-${p ?: 'raw'}"))
+                        zip.write(p.decodeHex())
+                        zip.write(seed.bytes)
+                        zip.closeEntry()
+                        entries++
+                    }
+                }
+                // inputs kept as they are, selector bytes included
+                (own.isDirectory() ? own.listFiles().sort() : []).each { File seed ->
+                    zip.putNextEntry(new ZipEntry(seed.name))
+                    zip.write(seed.bytes)
+                    zip.closeEntry()
+                    entries++
+                }
+                if (entries == 0) {
+                    // a harness drawing its input from a FuzzedDataProvider: one empty seed, so the zip isn't empty
+                    zip.putNextEntry(new ZipEntry('empty'))
+                    zip.closeEntry()
+                }
+            }
+
+            def jvm = ["-Xmx${f.heap}"] + fuzzJvmArgs + (f.jvm ?: [])
+            tsv << "net.fortuna.ical4j.vcard.fuzz.${name}\t${jvm.join(' ')}\n"
+        }
+        new File(out, 'fuzzers.tsv').text = tsv.toString()
+    }
+}

@@ -2,6 +2,121 @@
  iCal4j vCard - Changes
 ========================
 
- See the changelog report for further details:
+ Release notes are published with each GitHub release:
 
- 	http://m2.modularity.net.au/projects/ical4j-vcard/changelog.html
+ 	https://github.com/ical4j/ical4j-vcard/releases
+
+ See RELEASING.md for how they are produced.
+
+ ------------------------------------------------------------------------
+
+ PHOTO, LOGO, SOUND and KEY no longer decode URI values as base64
+ (issue #51). A value is a URI when VALUE is URI or URL (in any case);
+ otherwise it is base64 data when ENCODING is b or BASE64; otherwise it
+ is a URI if it contains a colon (the vCard 4.0 default, including data:
+ URIs), and base64 data if not. This applies in both parsing modes, so
+ PHOTO;VALUE=URL is now a URI under strict parsing too. A value that is
+ not a valid URI, or not valid base64 data, now raises ParserException
+ instead of being decoded to garbage. LOGO and SOUND with VALUE=URL are
+ no longer written back empty, and Key gains getUri().
+
+ VALUE parameter types are matched ignoring case (RFC 6350 section 3.3),
+ so VALUE=uri is Value.URI and VALUE=text is Value.TEXT on every
+ property, e.g. BDAY;VALUE=text:circa 1800 is now read as text. A
+ lowercase VALUE is written back in upper case.
+
+ ------------------------------------------------------------------------
+
+ An empty PREF parameter (PREF=) is read like a bare PREF again: it is
+ rejected with ParserException under strict parsing, and is Pref.PREF
+ under relaxed parsing. Since the RFC 6350 parameter parsing change
+ (issue #39) it was accepted under strict parsing and written back as a
+ bare PREF, which strict parsing then rejected.
+
+ ------------------------------------------------------------------------
+
+ Under relaxed parsing, VCardBuilder accepts URI values whose delimiters
+ are escaped as if they were text (issue #19), e.g.
+ item3.URL:https\:// as written by some vCard 3.0 exporters. When a
+ property rejects its value as an invalid URI and the value contains
+ \:, \; or \,, the property is built once more without those
+ backslashes. If that fails too, the original ParserException is thrown.
+ Strict parsing still rejects such values, and values that already parse
+ are never changed.
+
+ ------------------------------------------------------------------------
+
+ VCardBuilder recognises property names according to RFC 6350 section
+ 3.3 (issue #46): a name may contain letters, digits and '-', with an
+ optional group. Previously only letters were accepted for IANA names,
+ and only letters and '-' for X- names. Any other line was silently
+ dropped, including SORT-STRING, CONTACT-URI (RFC 8605), X-FOO-2 and
+ VND-1234-FOO. A name without a property factory is kept as an
+ XProperty.
+
+ vCard 2.1 quoted-printable soft line breaks are now joined: in a
+ property with ENCODING=QUOTED-PRINTABLE (or a bare QUOTED-PRINTABLE
+ parameter), a line ending in '=' continues on the next line.
+ Previously the next line was skipped and its text lost (e.g. the last
+ line of an Outlook 2003 LABEL). Values stay quoted-printable encoded.
+
+ Behaviour changes:
+   - lines that were dropped now produce properties. Under strict
+     parsing such a line with parameters but no ':' now raises
+     ParserException, as for any other property.
+   - names outside the grammar (e.g. KDE's X-messaging/gadu-All, or
+     names with '_') are still skipped.
+
+ ------------------------------------------------------------------------
+
+ VCardBuilder parses parameters according to RFC 6350 section 3.3
+ (issue #39). A quoted parameter value may now contain ':', ';' and ','
+ (e.g. LABEL="123 Main St.;Suite 4", X-P="http://x"), and an unquoted
+ value may contain '='. Previously such lines were silently corrupted:
+ the value was split at the first ':' in the line and the parameters at
+ every ';' and '='. Each parameter is also built on its own, so a
+ parameter without '=' no longer takes the value of the one before it
+ (TEL;TYPE=work;FOO:1 gave FOO=work).
+
+ Behaviour changes:
+   - an empty parameter value (LABEL=) is "" instead of null. A parameter
+     without '=' (e.g. vCard 2.1 TEL;HOME) still has a null value.
+   - under strict parsing, a quoted parameter value without its closing
+     DQUOTE is rejected with ParserException. Under relaxed parsing the
+     DQUOTE is read as an ordinary character, as before.
+
+ ------------------------------------------------------------------------
+
+ VCardBuilder.build() now reports malformed content only as ParserException
+ (issue #38). Previously, a value that a property or parameter rejected
+ escaped as an unchecked exception (IllegalArgumentException,
+ DateTimeException, NumberFormatException, NullPointerException, ...).
+ The ParserException carries the line number and the property name, and
+ keeps the original exception as its cause.
+
+ BREAKING (behaviour): callers that caught those unchecked exceptions from
+ build() must catch ParserException instead. Also:
+   - under strict parsing, a property line with parameters but no ':'
+     value (e.g. PHOTO;ENCODING=b) is rejected; under relaxed parsing it
+     is skipped. Previously it produced a property with a null value.
+   - a parameter with an empty name (e.g. NOTE;=:x) is rejected.
+   - the TYPE, LANGUAGE, SORT-AS, GEO, TZ and PREF parameter constructors
+     reject a null value with IllegalArgumentException. A bare PREF is
+     still accepted under relaxed parsing, and bare unknown parameters
+     (TEL;HOME;VOICE) still parse as before.
+
+ ------------------------------------------------------------------------
+
+ Tests migrated from JUnit 4 to JUnit 5 Jupiter. The vintage engine bridge
+ has been removed; all Java tests now use org.junit.jupiter.api and
+ org.junit.jupiter.params exclusively.
+
+ BREAKING (test sources only): the abstract base classes
+   net.fortuna.ical4j.vcard.PropertyTest
+   net.fortuna.ical4j.vcard.ParameterTest
+ no longer have a constructor or fields. Subclasses must now provide
+ `public static Stream<Arguments> parameters()` instead of the previous
+ JUnit 4 `@Parameters` Collection<Object[]> + constructor injection.
+ Test classes are not published in the main jar so external impact is
+ unlikely; downstream consumers depending on these test bases need the
+ same migration.

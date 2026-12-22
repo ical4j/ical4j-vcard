@@ -32,10 +32,8 @@
 package net.fortuna.ical4j.vcard.property;
 
 import net.fortuna.ical4j.model.Content;
-import net.fortuna.ical4j.model.Parameter;
 import net.fortuna.ical4j.model.ParameterList;
 import net.fortuna.ical4j.model.Property;
-import net.fortuna.ical4j.util.Strings;
 import net.fortuna.ical4j.validate.ValidationException;
 import net.fortuna.ical4j.validate.ValidationResult;
 import net.fortuna.ical4j.vcard.Group;
@@ -46,14 +44,10 @@ import net.fortuna.ical4j.vcard.parameter.Encoding;
 import net.fortuna.ical4j.vcard.parameter.Type;
 import net.fortuna.ical4j.vcard.parameter.Value;
 import net.fortuna.ical4j.vcard.validate.OrganizationalPropertyValidators;
-import org.apache.commons.codec.DecoderException;
-import org.apache.commons.codec.binary.Base64;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.Optional;
 
 /**
  * LOGO property.
@@ -111,8 +105,7 @@ public class Logo extends Property {
      *
      * @param params property parameters
      * @param value  string representation of a property value
-     * @throws URISyntaxException where the specified URI value is an invalid URI
-     * @throws DecoderException   where the specified logo data value cannot be decoded
+     * @throws IllegalArgumentException where the value is neither a valid URI nor valid base64 data
      */
     public Logo(ParameterList params, String value) {
         super(PropertyName.LOGO, params);
@@ -138,32 +131,15 @@ public class Logo extends Property {
      */
     @Override
     public String getValue() {
-        String stringValue = null;
-        if (Optional.of(Value.URI).equals(getParameter(ParameterName.VALUE))) {
-            stringValue = Strings.valueOf(uri);
-        } else if (binary != null) {
-            final var encoder = new Base64();
-            stringValue = new String(encoder.encode(binary));
-        }
-        return stringValue;
+        return UriOrBinary.valueOf(uri, binary);
     }
 
     @Override
     public void setValue(String value) {
-        final Optional<Parameter> valueParameter = getParameter(ParameterName.VALUE);
-
-        /*
-         * in the relaxed parsing mode we allow the vcard 2.1-style VALUE=URL parameter
-         */
-        if (valueParameter.isPresent() && "URL".equalsIgnoreCase(valueParameter.get().getValue())) {
-            try {
-                this.uri = new URI(value);
-            } catch (URISyntaxException e) {
-                throw new IllegalArgumentException(e);
-            }
+        if (UriOrBinary.isUri(this, value)) {
+            this.uri = UriOrBinary.parseUri(value);
         } else {
-            final var decoder = new Base64();
-            this.binary = decoder.decode(value.getBytes());
+            this.binary = UriOrBinary.decodeBase64(value);
         }
     }
 
