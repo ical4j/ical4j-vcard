@@ -56,7 +56,7 @@ provides a common data format used to store information about contact informatio
 If you intend to use and distribute iCal4j vCard in your own project please
 follow these very simple guidelines:
  
- - Make a copy of the LICENSE, rename it to LICENSE.ical4j, and save
+ - Make a copy of LICENSE.txt, rename it to LICENSE.ical4j, and save
  it to the directory where you are re-distributing the iCal4j vCard JAR.
 
 ### Contributing
