@@ -150,7 +150,7 @@ mavenPublishing {
         licenses {
             license {
                 name = 'iCal4j - License'
-                url = 'https://raw.githubusercontent.com/ical4j/ical4j/master/LICENSE'
+                url = 'https://raw.githubusercontent.com/ical4j/ical4j-vcard/master/LICENSE.txt'
                 distribution = 'repo'
             }
         }
