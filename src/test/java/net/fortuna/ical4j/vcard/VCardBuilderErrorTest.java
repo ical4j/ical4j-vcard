@@ -83,6 +83,10 @@ public class VCardBuilderErrorTest {
                 Arguments.of("GEO:abc", true, "GEO"),
                 Arguments.of("TZ:-05KIND00", false, "TZ"),
                 Arguments.of("BDAY:1983-02-43", false, "BDAY"),
+                Arguments.of("REV:", false, "REV"),
+                Arguments.of("REV:", true, "REV"),
+                Arguments.of("REV:20071109", false, "REV"),
+                Arguments.of("REV:20071109", true, "REV"),
                 Arguments.of("URL:http://", false, "URL"),
                 Arguments.of("URL:http://", true, "URL"),
                 Arguments.of("UID:urn:", false, "UID"),
@@ -120,6 +124,21 @@ public class VCardBuilderErrorTest {
         List<Property> found = card.getEntities().get(0).getProperties(name);
         assertEquals(1, found.size(), name + " properties");
         return found.get(0);
+    }
+
+    static Stream<Arguments> revisionTimestamps() {
+        return Stream.of(
+                Arguments.of("20071109T104602Z", false, "20071109T104602Z"),
+                Arguments.of("20071109T104602+0530", true, "20071109T051602Z"));
+    }
+
+    @ParameterizedTest(name = "REV:{0} (relaxed: {1})")
+    @MethodSource("revisionTimestamps")
+    public void testRevisionTimestampRoundTrip(String value, boolean relaxed, String expected) throws Exception {
+        VCard card = build(card("REV:" + value), relaxed);
+        StringWriter out = new StringWriter();
+        new VCardOutputter(false).output(card, out);
+        assertEquals(expected, onlyProperty(build(out.toString(), false), "REV").getValue());
     }
 
     @ParameterizedTest(name = "relaxed: {0}")
