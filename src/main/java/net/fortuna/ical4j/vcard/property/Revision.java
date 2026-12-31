@@ -46,9 +46,10 @@ import net.fortuna.ical4j.vcard.PropertyFactory;
 import net.fortuna.ical4j.vcard.PropertyName;
 import net.fortuna.ical4j.vcard.validate.ExplanatoryPropertyValidators;
 
-import java.text.ParseException;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.Temporal;
 
 /**
  * REVISION property.
@@ -79,11 +80,18 @@ public class Revision extends DateProperty<Instant> implements UtcProperty {
      *
      * @param params property parameters
      * @param value  string representation of a property value
-     * @throws ParseException if the specified string is not a valid date
+     * @throws DateTimeException if the value cannot be parsed as a timestamp
+     * @throws IllegalArgumentException if parsing yields an empty or date-only value
      */
     public Revision(ParameterList params, String value) {
         super(PropertyName.REV, params, CalendarDateFormat.UTC_DATE_TIME_FORMAT, Value.DATE_TIME);
         setValue(value);
+        // DateProperty accepts empty values and, in relaxed mode, dates without a time.
+        // REV is written as a timestamp (RFC 6350 section 6.7.4).
+        Temporal parsed = super.getDate();
+        if (parsed == null || !TemporalAdapter.isDateTimePrecision(parsed)) {
+            throw new IllegalArgumentException("REV requires a timestamp");
+        }
     }
 
     @Override
